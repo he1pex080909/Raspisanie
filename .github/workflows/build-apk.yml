@@ -16,6 +16,13 @@ jobs:
         run: |
           unzip -q REM21_Android_Project_Source.zip -d source
 
+      - name: Patch project (Kotlin and Java 17 settings)
+        run: |
+          P=source/REM21_Android_Project
+          sed -i 's/catch (_: Exception)/catch (e: Exception)/g' $P/app/src/main/java/ru/rem21/timetable/*.kt
+          sed -i 's/compileSdk = 35/compileSdk = 35\n    compileOptions {\n        sourceCompatibility = JavaVersion.VERSION_17\n        targetCompatibility = JavaVersion.VERSION_17\n    }\n    kotlinOptions { jvmTarget = "17" }/' $P/app/build.gradle.kts
+          cat $P/app/build.gradle.kts
+
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
@@ -29,14 +36,18 @@ jobs:
 
       - name: Install Android SDK 35
         run: |
-          echo "ANDROID_HOME=$ANDROID_HOME"
           SDKM=$(ls "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -n 1)
-          echo "Using $SDKM"
           yes | "$SDKM" --licenses > /dev/null || true
           "$SDKM" "platforms;android-35" "build-tools;35.0.0"
 
       - name: Build debug APK
-        run: gradle --no-daemon -p source/REM21_Android_Project assembleDebug
+        run: |
+          gradle --no-daemon --console=plain -p source/REM21_Android_Project assembleDebug 2>&1 | tee build.log
+
+      - name: Show errors (short)
+        if: failure()
+        run: |
+          grep -nE "^e: |error:|AAPT|What went wrong" -A4 build.log | head -60
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
